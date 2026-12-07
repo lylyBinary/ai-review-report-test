@@ -17,6 +17,10 @@ jobs:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # Windows runner 的 Python 默认走 cp1252，打中文/✓ 会崩；强制 UTF-8
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     strategy:
       fail-fast: false          # 一个平台挂了，另外两个照样跑完
       matrix:

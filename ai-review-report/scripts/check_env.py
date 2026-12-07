@@ -18,6 +18,15 @@ import sys
 
 OK, NO, WARN = "✓", "✗", "!"
 
+# Windows 的 cmd / CI 默认代码页可能是 cp437 / cp1252 / gbk，
+# 直接 print「✓」「｜」会抛 UnicodeEncodeError，把整个自检打挂。
+# 统一把输出流切到 UTF-8；不支持 reconfigure 的老解释器忽略即可。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+
 
 def _run(cmd, timeout=25):
     """跑一个命令，返回 (returncode, stdout, stderr)，失败不抛。"""
