@@ -20,7 +20,7 @@ author: 林佳佳（运营中台）
 
 ## 环境自检（第一次用先跑这个）
 
-跑 `python3 <技能目录>/scripts/check_env.py`（Mac 必须写 `python3`，写 `python` 会报 command not found；Windows 两种写法都认。想连 matplotlib 一起验就加 `--deep`；要交给 CI 判断成败就加 `--strict`（只卡 uv，缺 uv 才退出码 1）；要交给「给人用的安装脚本」就加 `--strict-all`（任何 ✗ 都退出码 1）；不带时恒返回 0，方便人肉看），它会打三行结论：
+跑 `python3 <技能目录>/scripts/check_env.py`（**Mac 上不保证有 `python` 这个名字，统一写 `python3` 最稳**：出厂 Mac 通常只有 `python3`，但装过 Homebrew Python 的机器两个都有，实测某 macOS 镜像里 `python` 就是 3.12.7，所以「写 python 一定报 command not found」不成立，别把它当判据；Windows 两种写法都认。想连 matplotlib 一起验就加 `--deep`；要交给 CI 判断成败就加 `--strict`（只卡 uv，缺 uv 才退出码 1）；要交给「给人用的安装脚本」就加 `--strict-all`（任何 ✗ 都退出码 1）；不带时恒返回 0，方便人肉看），它会打三行结论：
 
 **告诉用户在哪个文件时，一律引用自检打出来的那行「脚本：<真实路径>」**，不要凭印象拼盘符（Windows 不一定装在 D 盘，Mac 的 home 也不一定叫 skills）。只给 `scripts/check_env.py` 他会回「我没找到文件」——相对路径只在命令行 cwd 里成立，在访达 / 资源管理器里找不到。
 

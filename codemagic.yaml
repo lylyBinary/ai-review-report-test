@@ -26,16 +26,34 @@ workflows:
         script: |
           uname -a
           sw_vers
-          echo "== 文档原样命令（预期失败，留作缺陷证据）=="
-          python --version || echo ">>> 没有 python 别名"
+          echo "== 文档原样命令：python 到底有没有 =="
+          python --version || echo ">>> 没有 python 别名（不是所有 Mac 都这样）"
           python3 --version
           echo "== 预装情况 =="
-          uv --version || echo ">>> uv 未预装，符合预期"
+          which -a uv || echo ">>> 没有 uv"
+          uv --version || echo ">>> uv 未预装"
 
-      - name: 安装 uv
+      - name: 清理预装 uv｜模拟真正干净的 Mac
         script: |
+          # Codemagic 镜像自带 uv，不删掉就只验了「升级」，验不到「从零安装」
+          OLD=$(command -v uv || true)
+          echo "预装 uv 位置: ${OLD:-无}"
+          rm -f "$HOME/.local/bin/uv" "$HOME/.local/bin/uvx" \
+                /opt/homebrew/bin/uv /opt/homebrew/bin/uvx \
+                /usr/local/bin/uv /usr/local/bin/uvx
+          hash -r 2>/dev/null || true
+          if command -v uv >/dev/null 2>&1; then
+            echo ">>> 仍有 uv 残留: $(command -v uv)（可能存在别的安装位置，本次仍算升级验证）"
+          else
+            echo ">>> 已无 uv，接下来是真正的从零安装"
+          fi
+
+      - name: 安装 uv｜从零
+        script: |
+          # 不清 PATH 里的残留，装完要能证明「是这条命令装上去的」
           curl -LsSf https://astral.sh/uv/install.sh | sh
           export PATH="$HOME/.local/bin:$PATH"
+          echo "uv 路径: $(command -v uv)"
           uv --version
 
       - name: 安装 lark-cli（可选，失败不阻断）
