@@ -10,7 +10,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false   # 调试期不要互相取消，否则上一轮结果会被吃掉
 
 jobs:
   install:
@@ -26,8 +26,7 @@ jobs:
       matrix:
         os:
           - windows-latest
-          - macos-13            # Intel；若已下线改用 macos-15-intel
-          - macos-14            # Apple Silicon (arm64)
+          - ubuntu-latest      # 先保证 POSIX 差异有覆盖；macOS 见 macos-check.yml
     defaults:
       run:
         shell: bash            # Windows 也走 bash，三平台共用一套命令
