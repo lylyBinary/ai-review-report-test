@@ -1,0 +1,104 @@
+name: install-check
+
+# 三个平台各一台全新机器，验证「从零装完能不能跑」。
+# 仓库里的 tests/ 与 .github/ 不进发布包，打包只白名单 ai-review-report/。
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false          # 一个平台挂了，另外两个照样跑完
+      matrix:
+        os:
+          - windows-latest
+          - macos-13            # Intel；若已下线改用 macos-15-intel
+          - macos-14            # Apple Silicon (arm64)
+    defaults:
+      run:
+        shell: bash            # Windows 也走 bash，三平台共用一套命令
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 基线｜这是干净机吗
+        run: |
+          echo "== 平台 =="
+          uname -a || true
+          echo "== 文档原样命令（macOS 预期失败，留作缺陷证据）=="
+          python --version || echo ">>> 没有 python 别名"
+          python3 --version || true
+          echo "== node =="
+          node -v; npm -v
+          echo "== uv 预装了吗 =="
+          uv --version || echo ">>> 未预装，符合预期"
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 安装 lark-cli
+        run: |
+          npm i -g @larksuite/cli || {
+            echo ">>> 全局安装失败（EACCES），改用用户目录 prefix"
+            npm config set prefix "$HOME/.npm-global"
+            npm i -g @larksuite/cli
+            echo "$HOME/.npm-global/bin" >> "$GITHUB_PATH"
+          }
+
+      - name: 能力探测｜版本号不算装好，命令面才算
+        run: |
+          uv --version
+          lark-cli --version
+          lark-cli sheets --help | head -15
+
+      - name: 发布包完整性｜必须 12 个文件
+        run: |
+          n=$(find ai-review-report -type f | wc -l)
+          echo "files=$n"
+          test "$n" -eq 12
+          if find ai-review-report -type f | grep -Eq '__pycache__|\.DS_Store|/tests/|/.github/'; then
+            echo ">>> 技能目录混入了研发文件"; exit 1
+          fi
+
+      - name: 环境自检｜严格模式
+        run: uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+
+      - name: 冒烟 1｜双优计算
+        run: |
+          uv run python ai-review-report/scripts/compute_hits.py \
+            tests/sample.csv --sheet 内容类型表 --out ranges.json
+
+      - name: 冒烟 2｜出图
+        run: |
+          uv run --python 3.11 --with matplotlib python ai-review-report/scripts/make_charts.py \
+            tests/sample.csv --out ./out
+
+      - name: 冒烟 3｜产物断言（3 张 PNG）
+        run: |
+          ls -l out/*.png
+          test "$(ls out/*.png | wc -l)" -eq 3
+
+      - name: 上传图表（人工看中文有没有豆腐块）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charts-${{ matrix.os }}
+          path: out/*.png
+          if-no-files-found: warn

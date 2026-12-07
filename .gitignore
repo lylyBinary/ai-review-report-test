@@ -1,0 +1,8 @@
+dist/
+out/
+.preview/
+_chk/
+__pycache__/
+*.pyc
+.DS_Store
+ranges.json
