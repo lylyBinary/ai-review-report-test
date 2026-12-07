@@ -1,0 +1,63 @@
+# Codemagic：当前网络下可访问的 macOS 验证通道。
+#
+# 为什么选它：cirrus-ci.com 在当前网络被阻断（http=000），
+# codemagic.io 可直连，且对个人账号提供每月免费构建分钟（含 Apple Silicon macOS）。
+#
+# 启用方式（一次性）：
+#   1. https://codemagic.io 用 GitHub 账号登录
+#   2. Add application → 选 lylyBinary/ai-review-report-test
+#   3. 它会自动识别本文件，点 Start new build
+#
+# 覆盖范围：装得上 + 跑得通 + 字体正常。
+# 扫码授权在托管 CI 里做不了，那一步必须真机。
+
+workflows:
+  macos-install-check:
+    name: macOS install check
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      vars:
+        PYTHONUTF8: "1"
+        PYTHONIOENCODING: "utf-8"
+      node: 22
+    scripts:
+      - name: 基线｜这是干净机吗
+        script: |
+          uname -a
+          sw_vers
+          echo "== 文档原样命令（预期失败，留作缺陷证据）=="
+          python --version || echo ">>> 没有 python 别名"
+          python3 --version
+          echo "== 预装情况 =="
+          uv --version || echo ">>> uv 未预装，符合预期"
+
+      - name: 安装 uv
+        script: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          uv --version
+
+      - name: 安装 lark-cli（可选，失败不阻断）
+        script: |
+          npm i -g @larksuite/cli || echo ">>> lark-cli 安装失败，CSV 模式不依赖它"
+          lark-cli --version || true
+          lark-cli sheets --help | head -10 || true
+
+      - name: 环境自检｜严格模式
+        script: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+
+      - name: 冒烟｜双优计算 + 出图
+        script: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run python ai-review-report/scripts/compute_hits.py \
+            tests/sample.csv --sheet 内容类型表 --out ranges.json
+          uv run --python 3.11 --with matplotlib python ai-review-report/scripts/make_charts.py \
+            tests/sample.csv --out ./out
+          ls -l out/*.png
+          test "$(ls out/*.png | wc -l)" -eq 3
+
+    artifacts:
+      - out/*.png
