@@ -11,10 +11,6 @@ on:
   schedule:
     - cron: "0 1 * * 1"      # 每周一 01:00 UTC
 
-concurrency:
-  group: macos-check
-  cancel-in-progress: false
-
 jobs:
   install:
     name: ${{ matrix.os }}

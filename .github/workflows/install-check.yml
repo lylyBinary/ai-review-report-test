@@ -8,10 +8,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false   # 调试期不要互相取消，否则上一轮结果会被吃掉
-
 jobs:
   install:
     name: ${{ matrix.os }}
