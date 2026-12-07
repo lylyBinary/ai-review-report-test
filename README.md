@@ -53,6 +53,16 @@ python tools/package.py
 
 `macos-13` 为 Intel 镜像，若 GitHub 下线该标签，改用 `macos-15-intel`。
 
+## macOS 验证通道
+
+GitHub Actions 的 macOS runner 拿不到（秒取消 / 长时间 `Waiting for a runner`）时，用 Cirrus CI 这条备用通道：
+
+1. https://cirrus-ci.com 用 GitHub 登录，授权本仓库；
+2. push 一次，或在页面点 Trigger；
+3. 看 `macOS install check` 任务的 `smoke_script` 与 `charts_artifacts`。
+
+配置见 `.cirrus.yml`。它只覆盖「装得上 + 跑得通 + 字体正常」；**扫码授权必须真机**，任何托管 CI 都做不了。
+
 ## 版本号
 
 唯一来源是 `ai-review-report/SKILL.md` 的 front-matter：

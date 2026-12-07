@@ -1,0 +1,58 @@
+# Cirrus CI：GitHub Actions 拿不到 macOS runner 时的备用通道。
+#
+# 为什么用它：Cirrus 对开源仓库提供免费 macOS（Apple Silicon）实例，
+# 不占用 GitHub Actions 的 macOS 配额，也不受 GitHub 侧排队/风控影响。
+#
+# 启用方式（一次性）：
+#   1. https://cirrus-ci.com 用 GitHub 账号登录
+#   2. 授权本仓库（Install GitHub App）
+#   3. 回到仓库 push 一次，或在该页面点 Trigger
+#
+# 注意：这里只能验「装得上 + 跑得通 + 字体正常」。
+# lark-cli 扫码授权在托管 CI 里做不了，那一步必须真机。
+
+task:
+  name: macOS install check
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-sonoma-base:latest
+  env:
+    PYTHONUTF8: "1"
+    PYTHONIOENCODING: "utf-8"
+
+  baseline_script:
+    - echo "== 平台 =="
+    - uname -a
+    - sw_vers || true
+    - echo "== 文档原样命令（预期失败，留作缺陷证据）=="
+    - python --version || echo ">>> 没有 python 别名"
+    - python3 --version
+    - echo "== 预装情况 =="
+    - uv --version || echo ">>> uv 未预装，符合预期"
+    - node -v || echo ">>> 未预装 node"
+
+  install_script:
+    - curl -LsSf https://astral.sh/uv/install.sh | sh
+    - export PATH="$HOME/.local/bin:$PATH"
+    - uv --version
+    - |
+      if command -v node >/dev/null 2>&1; then
+        npm i -g @larksuite/cli || echo ">>> lark-cli 安装失败（不阻断，CSV 模式不依赖它）"
+        lark-cli --version || true
+        lark-cli sheets --help | head -10 || true
+      else
+        echo ">>> 无 node，跳过 lark-cli（不影响 CSV 冒烟）"
+      fi
+
+  check_script:
+    - export PATH="$HOME/.local/bin:$PATH"
+    - uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+
+  smoke_script:
+    - export PATH="$HOME/.local/bin:$PATH"
+    - uv run python ai-review-report/scripts/compute_hits.py tests/sample.csv --sheet 内容类型表 --out ranges.json
+    - uv run --python 3.11 --with matplotlib python ai-review-report/scripts/make_charts.py tests/sample.csv --out ./out
+    - ls -l out/*.png
+    - test "$(ls out/*.png | wc -l)" -eq 3
+
+  charts_artifacts:
+    path: "out/*.png"
