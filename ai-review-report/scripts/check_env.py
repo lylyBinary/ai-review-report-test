@@ -89,53 +89,40 @@ def check_matplotlib(deep=False):
     return WARN, "uv run 拉取失败", (err or out).strip().splitlines()[-1][:120] if (err or out) else "查网络/代理"
 
 
-def _larkcli_auth_state():
-    """读本地凭据判断登录态：lark-cli v1.0.x 起已删掉 auth 子命令。
-
-    返回 (已配置应用数, 已登录账号数)；读不到一律按 0 处理，不抛异常。
-    """
-    cfg = os.path.join(os.path.expanduser("~"), ".lark-cli", "config.json")
-    if not os.path.exists(cfg):
-        return 0, 0
-    try:
-        with open(cfg, encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception:  # noqa: BLE001
-        return 0, 0
-    apps = [a for a in (data.get("apps") or []) if isinstance(a, dict)]
-    users = sum(len(a.get("users") or []) for a in apps)
-    return len(apps), users
-
-
 def check_larkcli():
     exe = shutil.which("lark-cli")
     if not exe:
         exe = next((p for p in _larkcli_candidates() if os.path.exists(p)), None)
     if not exe:
-        # 不算 ✗：lark-cli 只影响读表 / 写飞书文档，CSV 模式完全不需要它
-        return WARN, "未安装（不影响算数与出图）", ("对 MegaBox 说「帮我装 lark-cli」"
-                              "（Mac 上要先有 Node.js，没有就一起装）；只用 CSV 模式可以不管")
-    rc, out, err = _run([exe, "--version"], timeout=12)
-    raw = (out or err).strip()
-    ver = raw.splitlines()[0].strip() if raw else "版本读不出"
-    apps, users = _larkcli_auth_state()
-    # 注意：不能用 lark-cli auth status 判定——该子命令在 v1.0.86+ 已不存在
-    if users > 0:
-        return OK, f"{ver}，本地有授权账号 {users} 个（未校验是否过期）", ""
-    if apps > 0:
-        return WARN, f"{ver}，配过应用但没有登录凭据", \
-            "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫"
-    return WARN, f"{ver}，本地没有登录凭据", \
-        "第一次跑任意 lark-cli 命令会触发扫码授权；只用 CSV 模式可以忽略"
+        return NO, "未安装", ("对 MegaBox 说「帮我装 lark-cli」"
+                              "（Mac 上要先有 Node.js，没有就一起装），装完再登录；没有它也能跑 CSV 模式")
+    rc, out, err = _run([exe, "auth", "status", "--json"], timeout=12)
+    text = out or err
+    if rc != 0 and not text.strip():
+        return WARN, "已安装但状态读不出", "手动跑一次 lark-cli auth login"
+    try:
+        data = json.loads(text)
+    except Exception:  # noqa: BLE001
+        low = text.lower()
+        if "expired" in low or "missing" in low:
+            return NO, "已安装，但授权过期/缺失", "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫"
+        return WARN, "已安装，状态未识别", "手动跑 lark-cli auth status 看一眼"
+    user = data.get("user") or data.get("identity") or {}
+    token = str(data.get("tokenStatus") or data.get("token_status") or "").lower()
+    who = ""
+    if isinstance(user, dict):
+        who = user.get("name") or user.get("email") or ""
+    if data.get("ok") is False or "expired" in token or "missing" in token:
+        return NO, f"已安装，未登录/已过期{('（' + who + '）') if who else ''}", \
+            "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫；不想登录就用 CSV 模式"
+    return OK, f"已安装且已登录{('：' + who) if who else ''}", ""
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--deep", action="store_true", help="实际加载一次 matplotlib（慢但准）")
     ap.add_argument("--strict", action="store_true",
-                    help="只卡 P0（uv）：缺 uv 时退出码 1，其余缺失不算失败——给 CI 用")
-    ap.add_argument("--strict-all", dest="strict_all", action="store_true",
-                    help="任何 ✗ 都退出码 1——给交付前的安装脚本用")
+                    help="有 ✗ 就以退出码 1 结束（给安装脚本 / CI 判断用；人看不用带）")
     args = ap.parse_args()
 
     print(f"Python {sys.version.split()[0]}｜{sys.platform}")
@@ -161,22 +148,11 @@ def main():
         print("结论：还跑不了。先装 uv（唯一硬依赖），装完重跑 check_env.py。")
         print("     装 uv 之前连脚本都起不来；飞书那半可以完全没有，CSV 模式足够验证效果。")
 
-    # --strict：只把 P0（uv）缺失判成失败——CI 上 lark-cli 装了但没登录是常态，
-    #           把它算失败会让流水线永远红。
-    # --strict-all：任何 ✗ 都判失败，给「要交给人用的安装脚本」用。
+    # 有 ✗ 时：--strict 返回 1（安装脚本据此知道失败了）；默认仍返回 0，方便人肉看
     has_fail = any(flag == NO for flag in flags.values())
-    if args.strict or args.strict_all:
-        if args.strict_all and has_fail:
-            bad = [n for n, f, *_ in rows if f == NO]
-            print(f"     （--strict-all：{('、'.join(bad))} 未就绪，退出码 1）")
-            return 1
-        if args.strict and flags["uv"] != OK:
-            print("     （--strict：uv 是唯一硬依赖，缺失即判定未装好，退出码 1）")
-            return 1
-        if args.strict_all:
-            print("     （--strict-all：全部 ✓，退出码 0）")
-        else:
-            print("     （--strict：P0 依赖齐全，退出码 0）")
+    if args.strict and has_fail:
+        print("     （--strict：有 ✗，退出码 1）")
+        return 1
     return 0
 
 

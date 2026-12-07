@@ -62,10 +62,12 @@ workflows:
           lark-cli --version || true
           lark-cli sheets --help | head -10 || true
 
-      - name: 环境自检｜严格模式
+      - name: 环境自检｜观察输出
         script: |
           export PATH="$HOME/.local/bin:$PATH"
-          uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+          # 不带 --strict：包内脚本是「任何 ✗ 即失败」，托管 CI 无法登录 lark-cli，
+          # 必然留一个 ✗。装没装上由前面各安装步骤的退出码兜住。
+          uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep
 
       - name: 冒烟｜双优计算 + 出图
         script: |

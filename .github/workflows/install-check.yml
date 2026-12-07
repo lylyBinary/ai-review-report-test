@@ -76,8 +76,11 @@ jobs:
             echo ">>> 技能目录混入了研发文件"; exit 1
           fi
 
-      - name: 环境自检｜严格模式
-        run: uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+      - name: 环境自检｜观察输出
+        # 不带 --strict：包内脚本的 --strict 是「任何 ✗ 即失败」，
+        # 而 CI 机器能装 lark-cli 却无法登录，必然留下一个 ✗ —— 会误判成装坏。
+        # 安装是否成功由前面的「安装 uv」「安装 lark-cli」两步的退出码兜住。
+        run: uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep
 
       - name: 冒烟 1｜双优计算
         run: |

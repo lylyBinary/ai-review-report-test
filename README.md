@@ -20,8 +20,12 @@
 ## 本地验证（Windows / macOS 通用）
 
 ```bash
-# 1. 环境自检：默认看三行结论；--strict 缺 uv 时退出码 1
-uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep --strict
+# 1. 环境自检：看三行结论（! 是提示不是失败）
+uv run --python 3.11 python ai-review-report/scripts/check_env.py --deep
+
+#   包里的 --strict 语义是「任何 ✗ 就退出码 1」，所以 CI 不启用它：
+#   托管机器能装 lark-cli 却无法登录，必然留一个 ✗，会把好机器判成装坏。
+#   安装是否成功，看「安装 uv」「安装 lark-cli」这两步自己的退出码。
 
 # 2. 双优计算
 uv run python ai-review-report/scripts/compute_hits.py tests/sample.csv --sheet 内容类型表

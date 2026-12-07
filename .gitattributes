@@ -1,4 +1,8 @@
-# 统一换行符：技能包要在 Windows / macOS 之间来回传，避免整篇文件的假 diff
+# 仓库其它部分统一 LF，避免 Windows / macOS 来回改出现整篇假 diff
 * text=auto eol=lf
+
+# 技能包按字节原样保存：这是平台上审过的版本，任何自动换行转换都算改动内容
+ai-review-report/** -text
+
 *.png binary
 *.zip binary

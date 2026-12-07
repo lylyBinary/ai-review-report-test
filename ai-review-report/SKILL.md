@@ -4,8 +4,7 @@ version: 0.0.1
 display_name: AI 一键复盘
 description: 用模板+底表出投流复盘，只填空不自创，交付即可用。
 short_description: 给了复盘模板和底表，按格子填、标色、给用图建议
-group: 投流
-platforms: [windows, macos]
+group: 其他
 author: 林佳佳（运营中台）
 ---
 
@@ -20,7 +19,7 @@ author: 林佳佳（运营中台）
 
 ## 环境自检（第一次用先跑这个）
 
-跑 `python3 <技能目录>/scripts/check_env.py`（**Mac 上不保证有 `python` 这个名字，统一写 `python3` 最稳**：出厂 Mac 通常只有 `python3`，但装过 Homebrew Python 的机器两个都有，实测某 macOS 镜像里 `python` 就是 3.12.7，所以「写 python 一定报 command not found」不成立，别把它当判据；Windows 两种写法都认。想连 matplotlib 一起验就加 `--deep`；要交给 CI 判断成败就加 `--strict`（只卡 uv，缺 uv 才退出码 1）；要交给「给人用的安装脚本」就加 `--strict-all`（任何 ✗ 都退出码 1）；不带时恒返回 0，方便人肉看），它会打三行结论：
+跑 `python3 <技能目录>/scripts/check_env.py`（Mac 必须写 `python3`，写 `python` 会报 command not found；Windows 两种写法都认。想连 matplotlib 一起验就加 `--deep`；要交给安装脚本 / CI 判断成败就加 `--strict`，**有 ✗ 时退出码为 1**，不带时仍返回 0 方便人肉看），它会打三行结论：
 
 **告诉用户在哪个文件时，一律引用自检打出来的那行「脚本：<真实路径>」**，不要凭印象拼盘符（Windows 不一定装在 D 盘，Mac 的 home 也不一定叫 skills）。只给 `scripts/check_env.py` 他会回「我没找到文件」——相对路径只在命令行 cwd 里成立，在访达 / 资源管理器里找不到。
 
@@ -43,21 +42,28 @@ author: 林佳佳（运营中台）
 
 Windows：
 
-- **uv**：`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`；装不上再用 winget 搜 uv。
+- **uv**：用 uv 官方的 Windows 安装脚本装（PowerShell 脚本）。**先把它下载到本地看一遍再执行，不要「下载即执行」**；装不上再用 winget 搜 uv。
 - **Node.js**：先 `node -v`；没有就 `winget install OpenJS.NodeJS.LTS`（或用官网安装包）。
 - **lark-cli**：`npm i -g @larksuite/cli`。
 - **PATH**：装完 uv 一般落在 `%USERPROFILE%\.local\bin`，要加进 PATH 并**重开终端 / 重启 MegaBox** 才认——这一步不生效就会误报「未安装」。
 
 Mac：
 
-- **uv**：`curl -LsSf https://astral.sh/uv/install.sh | sh`；装完把 `~/.local/bin` 加进当前会话 PATH（`export PATH="$HOME/.local/bin:$PATH"`）。
+- **uv**：用 uv 官方的 sh 安装脚本装。**先把脚本下载到本地看一遍再执行，不要用管道直接喂给 shell**；装完把 `~/.local/bin` 加进当前会话 PATH（`export PATH="$HOME/.local/bin:$PATH"`）。
 - **Node.js**：先 `node -v`；没有就 `brew install node`。机器上连 Homebrew 都没有时：先 `xcode-select --install`（会弹窗，**要用户点安装、输密码，10–20 分钟**，agent 代不了），再装 Homebrew，再装 node——这三步要一次跟用户说清，别一步一卡。
-- **lark-cli**：`npm i -g @larksuite/cli`；若报 EACCES，改用 `npm config set prefix ~/.npm-global` 再装，不要随便 sudo。
+- **lark-cli**：`npm i -g @larksuite/cli`；若报 EACCES，改用 `npm config set prefix ~/.npm-global` 再装，**不要提权安装**。
 
-两端通用：
+Linux：
 
-- **登录**：第一次跑任意 `lark-cli` 命令会弹二维码，**必须本人扫**，agent 代不了。注意 lark-cli v1.0.86 起已删除 `auth` 子命令，`lark-cli auth login` 会直接报 unknown command。
-- **验证**：装完必须各跑一次 `uv --version`、`lark-cli --version`，能打印版本才算装好；然后重跑 `check_env.py --deep`，能 ✓ 的都 ✓ 再往下走。**版本能打印不等于命令面齐全**（出现过 `auth` 子命令被删、版本照旧可打印），要再跑一条真实子命令（如 `lark-cli sheets --help`）确认。
+- **uv**：同 Mac——官方 sh 脚本，**先落盘再执行，不用管道**，装完把 `~/.local/bin` 加进 PATH。
+- **Node.js**：`node -v`；没有就用系统包管理器装 `nodejs` 和 `npm`（Debian / Ubuntu 用 apt，RHEL 系用 dnf / yum）。**这一步要管理员权限，让用户自己在终端执行，agent 代不了**。
+- **中文字体（必查）**：Linux 常一个中文字体都没有，图里中文会变方框且不报错。先 `fc-list :lang=zh` 看有没有；空的就用系统包管理器装 Noto CJK（Debian / Ubuntu 包名 `fonts-noto-cjk`，RHEL 系 `google-noto-sans-cjk-fonts`）——**要管理员权限，让用户自己执行**，装完重跑自检。
+- 无图形界面也能跑：脚本用 matplotlib 的 Agg 后端，服务器上不会弹窗。
+
+三端通用：
+
+- **登录**：`lark-cli auth login` 会弹二维码，**必须本人扫**，agent 代不了。
+- **验证**：装完必须各跑一次 `uv --version`、`lark-cli --version`，能打印版本才算装好；然后重跑 `check_env.py`，三行都变 ✓ 再往下走。
 - **字体不用管**：`chartlib.py` 启动时自动挑系统里真有的中文字体（Windows 落雅黑、Mac 落苹方），不会出方框。
 
 **装不上就退最简模式**：让用户把底表导成 CSV 放到工作目录，只跑算数、标色、出图三件事，不碰飞书。这条要主动说——测试的人常常卡在授权上，其实 80% 的能力不依赖飞书。
