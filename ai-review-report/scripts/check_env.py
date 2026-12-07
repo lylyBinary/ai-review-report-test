@@ -2,8 +2,12 @@
 """环境自检：跑一次就知道这台机器能不能用这个技能，缺什么、下一步做什么。
 
 用法：
-    python check_env.py            # 快速检查（默认，约 1 秒）
-    python check_env.py --deep     # 连 matplotlib 实际加载一起验（约 10~30 秒）
+    python3 check_env.py            # 快速检查（默认，约 1 秒）
+    python3 check_env.py --deep     # 连 matplotlib 实际加载一起验（约 10~30 秒）
+
+    解释器名字因系统而异：Windows 上一般叫 python，macOS / Linux 上叫 python3。
+    macOS 上如果没有装过命令行工具，第一次跑 python3 会弹「安装 Xcode Command
+    Line Tools」，按提示装完（约 5 分钟）再重跑，不是脚本出错。
 
 只依赖标准库，任何 Python 3.8+ 都能跑；不需要 lark-cli 也能跑（会报未安装）。
 """
@@ -98,6 +102,24 @@ def check_matplotlib(deep=False):
     return WARN, "uv run 拉取失败", (err or out).strip().splitlines()[-1][:120] if (err or out) else "查网络/代理"
 
 
+def _larkcli_auth_state():
+    """读本地凭据判断登录态：lark-cli v1.0.x 起已删掉 auth 子命令。
+
+    返回 (已配置应用数, 已登录账号数)；读不到一律按 0 处理，不抛异常。
+    """
+    cfg = os.path.join(os.path.expanduser("~"), ".lark-cli", "config.json")
+    if not os.path.exists(cfg):
+        return 0, 0
+    try:
+        with open(cfg, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:  # noqa: BLE001
+        return 0, 0
+    apps = [a for a in (data.get("apps") or []) if isinstance(a, dict)]
+    users = sum(len(a.get("users") or []) for a in apps)
+    return len(apps), users
+
+
 def check_larkcli():
     exe = shutil.which("lark-cli")
     if not exe:
@@ -105,26 +127,18 @@ def check_larkcli():
     if not exe:
         return NO, "未安装", ("对 MegaBox 说「帮我装 lark-cli」"
                               "（Mac 上要先有 Node.js，没有就一起装），装完再登录；没有它也能跑 CSV 模式")
-    rc, out, err = _run([exe, "auth", "status", "--json"], timeout=40)
-    text = out or err
-    if rc != 0 and not text.strip():
-        return WARN, "已安装但状态读不出", "手动跑一次 lark-cli auth login"
-    try:
-        data = json.loads(text)
-    except Exception:  # noqa: BLE001
-        low = text.lower()
-        if "expired" in low or "missing" in low:
-            return NO, "已安装，但授权过期/缺失", "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫"
-        return WARN, "已安装，状态未识别", "手动跑 lark-cli auth status 看一眼"
-    user = data.get("user") or data.get("identity") or {}
-    token = str(data.get("tokenStatus") or data.get("token_status") or "").lower()
-    who = ""
-    if isinstance(user, dict):
-        who = user.get("name") or user.get("email") or ""
-    if data.get("ok") is False or "expired" in token or "missing" in token:
-        return NO, f"已安装，未登录/已过期{('（' + who + '）') if who else ''}", \
-            "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫；不想登录就用 CSV 模式"
-    return OK, f"已安装且已登录{('：' + who) if who else ''}", ""
+    rc, out, err = _run([exe, "--version"], timeout=40)
+    raw = (out or err).strip()
+    ver = raw.splitlines()[0].strip() if raw else "版本读不出"
+    apps, users = _larkcli_auth_state()
+    # 注意：不能用 lark-cli auth status 判定——该子命令在 v1.0.86 已不存在
+    if users > 0:
+        return OK, f"{ver}，本地有授权账号 {users} 个（未校验是否过期）", ""
+    if apps > 0:
+        return WARN, f"{ver}，配过应用但没有登录凭据", \
+            "对 MegaBox 说「lark-cli 重新登录」，会弹二维码，你自己扫"
+    return WARN, f"{ver}，本地没有登录凭据", \
+        "第一次跑任意 lark-cli 命令会触发扫码授权；只用 CSV 模式可以忽略"
 
 
 def main():

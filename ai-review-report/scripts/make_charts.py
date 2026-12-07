@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """从复盘 CSV 出三张图：四象限、CPUV 排名条、消费环形。
 
-用法（需要有 matplotlib 的 python）：
-    python make_charts.py 数据.csv --sheet 内容类型表 --out ./out
-    python make_charts.py 数据.csv --out ./out --top 10
+用法（本机没有 matplotlib 就让 uv 临时拉一份；Windows 把 python 换成 python 即可，macOS 上就是 python3）：
+    uv run --python 3.11 --with matplotlib python make_charts.py 数据.csv --out ./out
+    uv run --python 3.11 --with matplotlib python make_charts.py 数据.csv --out ./out --top 10
+
+参数只有位置参数 csv 加 --out / --top / --min-spend / --title-min-pct，**没有 --sheet**
+（工作表名由导出的 CSV 内容决定，不是命令行参数）。
 
 规则（与 SKILL.md 一致）：
 - 一表一图，标题写结论不写目录，标题里的名单和数字全部由数据现算，不许手写。
