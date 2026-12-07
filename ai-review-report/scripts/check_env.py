@@ -2,12 +2,8 @@
 """环境自检：跑一次就知道这台机器能不能用这个技能，缺什么、下一步做什么。
 
 用法：
-    python3 check_env.py            # 快速检查（默认，约 1 秒）
-    python3 check_env.py --deep     # 连 matplotlib 实际加载一起验（约 10~30 秒）
-
-    解释器名字因系统而异：Windows 上一般叫 python，macOS / Linux 上叫 python3。
-    macOS 上如果没有装过命令行工具，第一次跑 python3 会弹「安装 Xcode Command
-    Line Tools」，按提示装完（约 5 分钟）再重跑，不是脚本出错。
+    python check_env.py            # 快速检查（默认，约 1 秒）
+    python check_env.py --deep     # 连 matplotlib 实际加载一起验（约 10~30 秒）
 
 只依赖标准库，任何 Python 3.8+ 都能跑；不需要 lark-cli 也能跑（会报未安装）。
 """
@@ -21,15 +17,6 @@ import subprocess
 import sys
 
 OK, NO, WARN = "✓", "✗", "!"
-
-# Windows 的 cmd / CI 默认代码页可能是 cp437 / cp1252 / gbk，
-# 直接 print「✓」「｜」会抛 UnicodeEncodeError，把整个自检打挂。
-# 统一把输出流切到 UTF-8；不支持 reconfigure 的老解释器忽略即可。
-for _stream in (sys.stdout, sys.stderr):
-    try:
-        _stream.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def _run(cmd, timeout=25):
@@ -125,13 +112,14 @@ def check_larkcli():
     if not exe:
         exe = next((p for p in _larkcli_candidates() if os.path.exists(p)), None)
     if not exe:
-        return NO, "未安装", ("对 MegaBox 说「帮我装 lark-cli」"
-                              "（Mac 上要先有 Node.js，没有就一起装），装完再登录；没有它也能跑 CSV 模式")
-    rc, out, err = _run([exe, "--version"], timeout=40)
+        # 不算 ✗：lark-cli 只影响读表 / 写飞书文档，CSV 模式完全不需要它
+        return WARN, "未安装（不影响算数与出图）", ("对 MegaBox 说「帮我装 lark-cli」"
+                              "（Mac 上要先有 Node.js，没有就一起装）；只用 CSV 模式可以不管")
+    rc, out, err = _run([exe, "--version"], timeout=12)
     raw = (out or err).strip()
     ver = raw.splitlines()[0].strip() if raw else "版本读不出"
     apps, users = _larkcli_auth_state()
-    # 注意：不能用 lark-cli auth status 判定——该子命令在 v1.0.86 已不存在
+    # 注意：不能用 lark-cli auth status 判定——该子命令在 v1.0.86+ 已不存在
     if users > 0:
         return OK, f"{ver}，本地有授权账号 {users} 个（未校验是否过期）", ""
     if apps > 0:
@@ -145,7 +133,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--deep", action="store_true", help="实际加载一次 matplotlib（慢但准）")
     ap.add_argument("--strict", action="store_true",
-                    help="P0 依赖（uv）缺失时以退出码 1 结束，供 CI / 批量部署机器判定")
+                    help="只卡 P0（uv）：缺 uv 时退出码 1，其余缺失不算失败——给 CI 用")
+    ap.add_argument("--strict-all", dest="strict_all", action="store_true",
+                    help="任何 ✗ 都退出码 1——给交付前的安装脚本用")
     args = ap.parse_args()
 
     print(f"Python {sys.version.split()[0]}｜{sys.platform}")
@@ -171,13 +161,22 @@ def main():
         print("结论：还跑不了。先装 uv（唯一硬依赖），装完重跑 check_env.py。")
         print("     装 uv 之前连脚本都起不来；飞书那半可以完全没有，CSV 模式足够验证效果。")
 
-    # 严格模式：只把「uv 缺失」判为失败。
-    # lark-cli 未登录在 CI / 批量部署里是常态，不能算装坏，只降级为 WARN。
-    if args.strict:
-        if flags["uv"] != OK:
-            print("严格模式：uv 是唯一硬依赖，缺失即判定未装好（exit 1）。")
+    # --strict：只把 P0（uv）缺失判成失败——CI 上 lark-cli 装了但没登录是常态，
+    #           把它算失败会让流水线永远红。
+    # --strict-all：任何 ✗ 都判失败，给「要交给人用的安装脚本」用。
+    has_fail = any(flag == NO for flag in flags.values())
+    if args.strict or args.strict_all:
+        if args.strict_all and has_fail:
+            bad = [n for n, f, *_ in rows if f == NO]
+            print(f"     （--strict-all：{('、'.join(bad))} 未就绪，退出码 1）")
             return 1
-        print("严格模式：P0 依赖齐全（exit 0）。")
+        if args.strict and flags["uv"] != OK:
+            print("     （--strict：uv 是唯一硬依赖，缺失即判定未装好，退出码 1）")
+            return 1
+        if args.strict_all:
+            print("     （--strict-all：全部 ✓，退出码 0）")
+        else:
+            print("     （--strict：P0 依赖齐全，退出码 0）")
     return 0
 
 
