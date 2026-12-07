@@ -1,0 +1,4 @@
+# 统一换行符：技能包要在 Windows / macOS 之间来回传，避免整篇文件的假 diff
+* text=auto eol=lf
+*.png binary
+*.zip binary
